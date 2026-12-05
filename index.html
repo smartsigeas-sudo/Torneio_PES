@@ -64,25 +64,27 @@ td.pt{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800}
 // Opcional: cole aqui a URL do seu Firebase Realtime Database para sincronizar entre celulares.
 // Exemplo: "https://meu-torneio-default-rtdb.firebaseio.com"  (sem barra no final)
 const FIREBASE_URL = "https://console.firebase.google.com/project/torneiopes-65c21/database/torneiopes-65c21-default-rtdb/data/~2F?hl=es-419";
+const DB=(FIREBASE_URL||'').trim().replace(/\/+$/,'').replace(/^(?!https?:\/\/)(.+)/,'https://$1');
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S=null,id=null,admin=false,tab='jogos',onlyMine=false,me=localStorage.getItem('pes_me')??'';
 const P=i=>S.players[i];
-const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2500)};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',6000)};
 
 /* ---------- armazenamento ---------- */
-async function load(){try{const r=await fetch(`${FIREBASE_URL}/t/${id}.json`);return await r.json()}catch(e){return null}}
+async function load(){try{const r=await fetch(`${DB}/t/${id}.json`);if(!r.ok)return{err:r.status};return{data:await r.json()}}catch(e){return{err:0}}}
+function fail(c){$('#app').innerHTML=`<h1>Não consegui abrir o torneio</h1><p>${c==404?'Esse torneio não existe no banco (link errado ou torneio apagado).':c==401||c==403?'O banco recusou a leitura. Confira as Regras do Firebase.':c==0?'Sem conexão com o Firebase. Confira a URL em FIREBASE_URL e a internet.':'Erro '+c+' ao ler o banco.'}</p><button class="btn" onclick="location.reload()">Tentar de novo</button> <button class="btn g" onclick="location.hash='';location.reload()">Criar novo torneio</button>`}
 async function save(){
-  if(FIREBASE_URL&&id){try{await fetch(`${FIREBASE_URL}/t/${id}.json`,{method:'PUT',body:JSON.stringify(S)})}catch(e){toast('Sem conexão: não salvou')}}
+  if(DB&&id){try{const r=await fetch(`${DB}/t/${id}.json`,{method:'PUT',body:JSON.stringify(S)});if(!r.ok)toast(r.status==401||r.status==403?'Banco recusou: confira as Regras do Firebase':r.status==404?'URL do banco incorreta':'Erro ao salvar ('+r.status+')')}catch(e){toast('Sem conexão com o Firebase: confira a URL e a internet')}}
   else localStorage.setItem('pes_local',JSON.stringify(S));
 }
 async function init(){
   const p=new URLSearchParams(location.hash.slice(1));
-  if(p.get('d')){try{S=JSON.parse(decodeURIComponent(escape(atob(p.get('d')))))}catch(e){}}
-  else if(p.get('t')&&FIREBASE_URL){
-    id=p.get('t');S=await load();admin=localStorage.getItem('pes_adm_'+id)==='1';
-    setInterval(async()=>{if(admin)return;const n=await load();if(n&&JSON.stringify(n)!==JSON.stringify(S)){S=n;app()}},8000);
+  if(p.get('d')){try{S=JSON.parse(decodeURIComponent(escape(atob(p.get('d')))))}catch(e){return $('#app').innerHTML='<h1>Link inválido</h1><p>O link com o estado do torneio veio cortado. Peça para o organizador copiar de novo.</p>'}}
+  else if(p.get('t')&&DB){
+    id=p.get('t');const q=await load();if(q.err!=null)return fail(q.err);if(!q.data)return fail(404);S=q.data;admin=localStorage.getItem('pes_adm_'+id)==='1';
+    setInterval(async()=>{if(admin)return;const n=(await load()).data;if(n&&JSON.stringify(n)!==JSON.stringify(S)){S=n;app()}},8000);
   }else{const l=localStorage.getItem('pes_local');if(l){S=JSON.parse(l);admin=true}}
   S?app():setup();
 }
@@ -125,7 +127,7 @@ function mk(){
     if(S.double)R.forEach(ms=>{r++;ms.forEach(([a,b])=>S.matches.push({s:'g',r,a:b,b:a,ga:null,gb:null}))})}
   else addSwiss();
   admin=true;id=null;
-  if(FIREBASE_URL){id=Math.random().toString(36).slice(2,8);localStorage.setItem('pes_adm_'+id,'1');location.hash='t='+id}
+  if(DB){id=Math.random().toString(36).slice(2,8);localStorage.setItem('pes_adm_'+id,'1');location.hash='t='+id}
   tab='jogos';save();app();
 }
 function addSwiss(){
@@ -233,9 +235,9 @@ function vKo(){
 }
 function vCfg(){
   let h='<h2>Compartilhar com os amigos</h2>';
-  if(FIREBASE_URL&&id)h+=`<p class="note">Envie este link. Os resultados aparecem para todos automaticamente (atualiza a cada 8 segundos).</p><button class="btn w" onclick="cp(location.href)">Copiar link do torneio</button>`;
+  if(DB&&id)h+=`<p class="note">Envie este link. Os resultados aparecem para todos automaticamente (atualiza a cada 8 segundos).</p><button class="btn w" onclick="cp(location.href)">Copiar link do torneio</button>`;
   else h+=`<p class="note">Sem sincronização online, o link abaixo é uma foto do torneio neste momento. Gere e envie de novo após cada rodada.</p><button class="btn w" onclick="cp(location.href.split('#')[0]+'#d='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(S))))))">Copiar link com o estado atual</button>`;
-  if(FIREBASE_URL&&id&&!admin)h+=`<h2>Sou o organizador</h2><div class="row"><input type="password" id="lp" placeholder="PIN"><button class="btn" onclick="lg()">Entrar</button></div>`;
+  if(DB&&id&&!admin)h+=`<h2>Sou o organizador</h2><div class="row"><input type="password" id="lp" placeholder="PIN"><button class="btn" onclick="lg()">Entrar</button></div>`;
   if(admin)h+=`<h2>Zona de risco</h2><button class="btn g w" id="rsb" onclick="rs()">Apagar e criar novo torneio</button>`;
   return h;
 }
