@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torneio PES</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1b2c;--panel:#15263d;--line:#27405f;--txt:#eef2f6;--mut:#8fa3bb;--acc:#ffd23f;--ok:#4fbf7f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 Barlow,system-ui,sans-serif}
+#app{max-width:640px;margin:0 auto;padding:16px 14px 60px}
+h1,h2,h3,.sc,nav button{font-family:'Barlow Condensed',Impact,sans-serif}
+h1{font-size:34px;font-weight:800;margin:0;line-height:1.05}
+h2{font-size:22px;margin:22px 0 8px}
+header p{margin:2px 0 10px;color:var(--mut)}
+.me{display:block;margin:6px 0}
+select,input,button{font:inherit;color:var(--txt)}
+select,input[type=text],input[type=number],input[type=password]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px;max-width:100%}
+select:focus,input:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.tag{background:var(--acc);color:#1b1b1b;border-radius:4px;padding:1px 8px;font-weight:600;font-size:13px;margin-left:8px}
+nav{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:14px 0}
+nav button{flex:1;background:none;border:0;padding:10px 4px;font-size:20px;font-weight:600;color:var(--mut);border-bottom:4px solid transparent;margin-bottom:-2px;cursor:pointer}
+nav button.on{color:var(--txt);border-color:var(--acc)}
+.btn{background:var(--acc);color:#1b1b1b;border:0;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer}
+.btn.g{background:var(--panel);color:var(--txt);border:1px solid var(--line)}
+.btn.w{width:100%}
+#bar{background:var(--panel);border-left:5px solid var(--acc);border-radius:8px;padding:12px 14px;margin-top:10px}
+#bar.end{background:var(--acc);color:#1b1b1b}
+#bar .btn{margin-top:8px}
+details{margin:10px 0}
+summary{cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:600;padding:6px 0}
+summary span{color:var(--mut);font-size:15px;font-family:Barlow,sans-serif;margin-left:6px}
+.m{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0;border:1px solid transparent}
+.m.mine{border-color:var(--acc)}
+.m.bye{display:block;color:var(--mut)}
+.m .p{min-width:0}.m .p b{display:block;overflow:hidden;text-overflow:ellipsis}
+.m .p small{color:var(--mut)}
+.m .r{text-align:right}
+.sc{font-size:26px;font-weight:800;text-align:center;white-space:nowrap}
+.sc input{width:48px;text-align:center;font-size:20px;padding:6px 2px}
+.pen{grid-column:1/-1;text-align:center;color:var(--mut);font-size:14px}
+.pen input{width:44px;padding:3px;text-align:center}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:430px}
+th,td{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600;font-size:14px}
+td:nth-child(2),th:nth-child(2){text-align:left}
+td small{color:var(--mut);display:block}
+tr.q td:first-child{box-shadow:inset 4px 0 var(--acc)}
+td.pt{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800}
+.row{display:flex;gap:8px;margin:6px 0}.row input{flex:1;min-width:0}
+.f label{display:block;margin:12px 0 4px;color:var(--mut)}
+.f .opt{display:flex;gap:10px;align-items:center;margin:8px 0;color:var(--txt)}
+.note{color:var(--mut);font-size:14px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--acc);color:#1b1b1b;padding:10px 16px;border-radius:8px;font-weight:600;display:none}
+@media (prefers-reduced-motion:no-preference){#bar{transition:background .2s}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status"></div>
+<script>
+// Opcional: cole aqui a URL do seu Firebase Realtime Database para sincronizar entre celulares.
+// Exemplo: "https://meu-torneio-default-rtdb.firebaseio.com"  (sem barra no final)
+const FIREBASE_URL = "https://console.firebase.google.com/project/torneiopes-65c21/database/torneiopes-65c21-default-rtdb/data/~2F?hl=es-419";
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null,id=null,admin=false,tab='jogos',onlyMine=false,me=localStorage.getItem('pes_me')??'';
+const P=i=>S.players[i];
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2500)};
+
+/* ---------- armazenamento ---------- */
+async function load(){try{const r=await fetch(`${FIREBASE_URL}/t/${id}.json`);return await r.json()}catch(e){return null}}
+async function save(){
+  if(FIREBASE_URL&&id){try{await fetch(`${FIREBASE_URL}/t/${id}.json`,{method:'PUT',body:JSON.stringify(S)})}catch(e){toast('Sem conexão: não salvou')}}
+  else localStorage.setItem('pes_local',JSON.stringify(S));
+}
+async function init(){
+  const p=new URLSearchParams(location.hash.slice(1));
+  if(p.get('d')){try{S=JSON.parse(decodeURIComponent(escape(atob(p.get('d')))))}catch(e){}}
+  else if(p.get('t')&&FIREBASE_URL){
+    id=p.get('t');S=await load();admin=localStorage.getItem('pes_adm_'+id)==='1';
+    setInterval(async()=>{if(admin)return;const n=await load();if(n&&JSON.stringify(n)!==JSON.stringify(S)){S=n;app()}},8000);
+  }else{const l=localStorage.getItem('pes_local');if(l){S=JSON.parse(l);admin=true}}
+  S?app():setup();
+}
+
+/* ---------- configuração ---------- */
+function setup(keep){
+  const old=keep||{};const n=old.n||8;
+  let rows='';for(let i=0;i<n;i++)rows+=`<div class="row"><input type="text" id="pn${i}" placeholder="Jogador ${i+1}" value="${esc(old['n'+i]||'')}"><input type="text" id="pt${i}" placeholder="Time" value="${esc(old['t'+i]||'')}"></div>`;
+  const sr=Math.min(n-1,Math.max(3,Math.ceil(Math.log2(n))));
+  let kos='';[2,4,8,16].filter(k=>k<=n).forEach(k=>kos+=`<option value="${k}" ${k==(old.ko||(n>=8?8:4))?'selected':''}>${k} jogadores</option>`);
+  $('#app').innerHTML=`<h1>Novo torneio de PES</h1><div class="f">
+  <label for="tn">Nome do torneio</label><input type="text" id="tn" value="${esc(old.tn||'Torneio PES')}" style="width:100%">
+  <label for="n">Quantidade de jogadores</label><input type="number" id="n" min="2" max="32" value="${n}" onchange="chN()">
+  <label>Jogadores e times</label>${rows}
+  <label>Formato</label>
+  <div class="opt"><input type="radio" name="mode" value="liga" id="m1" ${old.mode!='suico'?'checked':''} onchange="tg()"><label for="m1" style="margin:0;color:var(--txt)">Pontos corridos (todos contra todos)</label></div>
+  <div class="opt"><input type="radio" name="mode" value="suico" id="m2" ${old.mode=='suico'?'checked':''} onchange="tg()"><label for="m2" style="margin:0;color:var(--txt)">Sistema suíço e depois mata-mata</label></div>
+  <div id="oL"><div class="opt"><input type="checkbox" id="dbl"><label for="dbl" style="margin:0;color:var(--txt)">Ida e volta (cada dupla joga duas vezes)</label></div></div>
+  <div id="oS"><label for="sr">Rodadas do suíço</label><input type="number" id="sr" min="1" max="${n-1}" value="${old.sr||sr}">
+  <label for="ko">Quantos classificam para o mata-mata</label><select id="ko">${kos}</select></div>
+  <label for="pin">PIN do organizador (para editar resultados de outro celular)</label><input type="text" id="pin" inputmode="numeric" placeholder="ex: 1234" value="${esc(old.pin||'')}">
+  <p class="note">Só o organizador lança resultados. Os amigos apenas visualizam.</p>
+  <button class="btn w" onclick="mk()">Criar torneio</button></div>`;
+  tg();
+}
+function chN(){const o={n:Math.max(2,Math.min(32,+$('#n').value||2)),tn:$('#tn').value,pin:$('#pin').value,mode:document.querySelector('input[name=mode]:checked').value};
+  for(let i=0;$('#pn'+i);i++){o['n'+i]=$('#pn'+i).value;o['t'+i]=$('#pt'+i).value}setup(o)}
+function tg(){const s=$('#m2').checked;$('#oS').style.display=s?'block':'none';$('#oL').style.display=s?'none':'block'}
+
+/* ---------- geração de jogos ---------- */
+function rr(n){let a=[...Array(n).keys()];if(n%2)a.push(-1);const m=a.length,R=[];
+  for(let r=0;r<m-1;r++){const ms=[];for(let i=0;i<m/2;i++){const x=a[i],y=a[m-1-i];if(x>=0&&y>=0)ms.push(r%2?[y,x]:[x,y])}R.push(ms);a.splice(1,0,a.pop())}return R}
+function mk(){
+  const n=+$('#n').value;if(n<2)return toast('Mínimo de 2 jogadores');
+  const mode=document.querySelector('input[name=mode]:checked').value;
+  const pl=[...Array(n)].map((_,i)=>({n:($('#pn'+i).value.trim()||'Jogador '+(i+1)),t:$('#pt'+i).value.trim()}));
+  S={name:$('#tn').value.trim()||'Torneio PES',mode,double:mode=='liga'&&$('#dbl').checked,
+     swissRounds:Math.max(1,Math.min(n-1,+$('#sr').value||3)),koSize:+$('#ko').value||2,pin:$('#pin').value.trim(),players:pl,matches:[]};
+  if(mode=='liga'){const R=rr(n);let r=0;R.forEach(ms=>{r++;ms.forEach(([a,b])=>S.matches.push({s:'g',r,a,b,ga:null,gb:null}))});
+    if(S.double)R.forEach(ms=>{r++;ms.forEach(([a,b])=>S.matches.push({s:'g',r,a:b,b:a,ga:null,gb:null}))})}
+  else addSwiss();
+  admin=true;id=null;
+  if(FIREBASE_URL){id=Math.random().toString(36).slice(2,8);localStorage.setItem('pes_adm_'+id,'1');location.hash='t='+id}
+  tab='jogos';save();app();
+}
+function addSwiss(){
+  const ids=table().map(x=>x.i);let list=[...ids];
+  const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+  const sw=S.matches.filter(m=>m.s=='s');
+  const played=new Set(sw.filter(m=>m.b!=null).map(m=>key(m.a,m.b)));
+  const had=new Set(sw.filter(m=>m.b==null).map(m=>m.a));
+  const r=sw.length?Math.max(...sw.map(m=>m.r))+1:1;
+  let bye=null;
+  if(list.length%2){for(let k=list.length-1;k>=0;k--)if(!had.has(list[k])){bye=list[k];break}
+    if(bye==null)bye=list[list.length-1];list=list.filter(x=>x!=bye)}
+  const bt=l=>{if(!l.length)return[];const a=l[0];for(let k=1;k<l.length;k++){const b=l[k];if(played.has(key(a,b)))continue;
+    const rest=bt(l.filter((_,j)=>j&&j!=k));if(rest)return[[a,b],...rest]}return null};
+  let pairs=bt(list);
+  if(!pairs){pairs=[];for(let k=0;k<list.length;k+=2)pairs.push([list[k],list[k+1]])}
+  pairs.forEach(([a,b])=>S.matches.push({s:'s',r,a,b,ga:null,gb:null}));
+  if(bye!=null)S.matches.push({s:'s',r,a:bye,b:null,ga:0,gb:0});
+}
+const winner=m=>m.ga==null||m.gb==null?null:m.ga>m.gb?m.a:m.ga<m.gb?m.b:(m.pa!=null&&m.pb!=null&&m.pa!=m.pb)?(m.pa>m.pb?m.a:m.b):null;
+function order(k){if(k==2)return[1,2];return order(k/2).flatMap(s=>[s,k+1-s])}
+function koNext(){
+  const k=S.matches.filter(m=>m.s=='k');let list,r=0;
+  if(!k.length){const seeds=table().slice(0,S.koSize).map(x=>x.i);list=order(S.koSize).map(s=>seeds[s-1])}
+  else{r=Math.max(...k.map(m=>m.r))+1;list=k.filter(m=>m.r==r-1).map(winner)}
+  for(let i=0;i<list.length;i+=2)S.matches.push({s:'k',r,a:list[i],b:list[i+1],ga:null,gb:null,pa:null,pb:null});
+}
+function status(){
+  const ms=S.matches,k=ms.filter(m=>m.s=='k');
+  if(k.length){const lr=Math.max(...k.map(m=>m.r)),last=k.filter(m=>m.r==lr),done=last.every(m=>winner(m)!=null);
+    return done&&last.length==1?{end:1,champ:winner(last[0])}:{ready:done,pend:last.filter(m=>winner(m)==null).length}}
+  const g=ms.filter(m=>m.s!='k'),pend=g.filter(m=>m.ga==null).length,done=!pend;
+  if(S.mode=='liga')return done?{end:1,champ:table()[0].i}:{pend};
+  const lr=Math.max(...g.map(m=>m.r));return{ready:done,pend,sw:lr<S.swissRounds,lr};
+}
+function advance(){const st=status();if(!st.ready)return;
+  if(st.sw)addSwiss();else koNext();save();app();}
+
+/* ---------- classificação ---------- */
+function table(){
+  const T=S.players.map((p,i)=>({i,n:p.n,t:p.t,J:0,V:0,E:0,D:0,GP:0,GC:0,P:0}));
+  S.matches.forEach(m=>{if(m.s=='k'||m.ga==null||m.gb==null)return;const A=T[m.a];
+    if(m.b==null){A.J++;A.V++;A.P+=3;return}
+    const B=T[m.b];A.J++;B.J++;A.GP+=m.ga;A.GC+=m.gb;B.GP+=m.gb;B.GC+=m.ga;
+    if(m.ga>m.gb){A.V++;B.D++;A.P+=3}else if(m.ga<m.gb){B.V++;A.D++;B.P+=3}else{A.E++;B.E++;A.P++;B.P++}});
+  T.forEach(x=>x.SG=x.GP-x.GC);
+  return T.sort((x,y)=>y.P-x.P||y.SG-x.SG||y.GP-x.GP||x.n.localeCompare(y.n));
+}
+
+/* ---------- telas ---------- */
+function app(){
+  const hasK=S.matches.some(m=>m.s=='k');
+  const tabs=[['jogos','Jogos'],['tabela','Tabela'],...(hasK?[['ko','Mata-mata']]:[]),['cfg','Ajustes']];
+  if(!tabs.some(t=>t[0]==tab))tab='jogos';
+  const mode=S.mode=='liga'?'Pontos corridos'+(S.double?', ida e volta':''):`Suíço (${S.swissRounds} rodadas) + mata-mata de ${S.koSize}`;
+  $('#app').innerHTML=`<header><h1>${esc(S.name)}</h1><p>${mode}</p>
+  <label class="me">Eu sou <select onchange="setMe(this.value)"><option value="">escolher jogador</option>${S.players.map((p,i)=>`<option value="${i}" ${me!==''&&+me===i?'selected':''}>${esc(p.n)}</option>`).join('')}</select>${admin?'<span class="tag">Organizador</span>':''}</label></header>
+  <div id="bar"></div><nav>${tabs.map(t=>`<button class="${t[0]==tab?'on':''}" onclick="tab='${t[0]}';app()">${t[1]}</button>`).join('')}</nav><main id="v"></main>`;
+  bar();
+  $('#v').innerHTML=tab=='jogos'?vJogos():tab=='tabela'?vTabela():tab=='ko'?vKo():vCfg();
+}
+function setMe(v){me=v;localStorage.setItem('pes_me',v);app()}
+function bar(){
+  const st=status(),b=$('#bar');b.className=st.end?'end':'';
+  if(st.end){const p=P(st.champ);b.innerHTML=`<b style="font-size:20px">Campeão: ${esc(p.n)}</b>${p.t?' ('+esc(p.t)+')':''}`;return}
+  let h=st.ready?(admin?'Todos os resultados lançados.':'Aguardando o organizador gerar a próxima fase.'):`${st.pend} ${st.pend==1?'jogo pendente':'jogos pendentes'}.`;
+  if(st.ready&&admin)h+=`<br><button class="btn" onclick="advance()">${st.sw?'Gerar rodada '+(st.lr+1):'Gerar '+(S.matches.some(m=>m.s=='k')?'próxima fase':'mata-mata')}</button>`;
+  b.innerHTML=h;
+}
+function setS(i,f,v){S.matches[i][f]=v===''?null:Math.max(0,Math.floor(+v));save();bar()}
+function mcard(i){
+  const m=S.matches[i],a=P(m.a);
+  if(m.b==null)return`<div class="m bye"><b>${esc(a.n)}</b> folga nesta rodada (vitória sem jogo)</div>`;
+  const b=P(m.b),mine=me!==''&&(m.a==+me||m.b==+me);
+  const inp=f=>`<input type="number" inputmode="numeric" min="0" aria-label="Gols" value="${m[f]??''}" onchange="setS(${i},'${f}',this.value)">`;
+  const sc=admin?`${inp('ga')} × ${inp('gb')}`:(m.ga==null?'×':`${m.ga} × ${m.gb}`);
+  let pen='';
+  if(m.s=='k'){if(admin)pen=`<div class="pen">pênaltis ${inp2(i,'pa',m.pa)} × ${inp2(i,'pb',m.pb)} (só se empatar)</div>`;
+    else if(m.ga!=null&&m.ga==m.gb&&m.pa!=null)pen=`<div class="pen">pênaltis ${m.pa} × ${m.pb}</div>`}
+  return`<div class="m ${mine?'mine':''}"><div class="p"><b>${esc(a.n)}</b><small>${esc(a.t)}</small></div><div class="sc">${sc}</div><div class="p r"><b>${esc(b.n)}</b><small>${esc(b.t)}</small></div>${pen}</div>`;
+}
+const inp2=(i,f,v)=>`<input type="number" inputmode="numeric" min="0" aria-label="Pênaltis" value="${v??''}" onchange="setS(${i},'${f}',this.value)">`;
+const koName=n=>({2:'Final',4:'Semifinal',8:'Quartas de final',16:'Oitavas de final'})[n]||'Fase de '+n;
+function vJogos(){
+  let h='';
+  if(me!==''){const nx=S.matches.findIndex(m=>m.ga==null&&m.b!=null&&(m.a==+me||m.b==+me));
+    h+=`<h2>Seu próximo jogo</h2>`+(nx>=0?mcard(nx):'<p class="note">Nenhum jogo pendente para você agora.</p>');
+    h+=`<label class="note"><input type="checkbox" ${onlyMine?'checked':''} onchange="onlyMine=this.checked;app()"> Mostrar só os meus jogos</label>`}
+  const g={};S.matches.forEach((m,i)=>{if(m.s=='k')return;if(onlyMine&&me!==''&&!(m.a==+me||m.b==+me))return;(g[m.r]=g[m.r]||[]).push(i)});
+  const rs=Object.keys(g).map(Number).sort((a,b)=>a-b);
+  const first=rs.find(r=>g[r].some(i=>S.matches[i].ga==null))??rs[rs.length-1];
+  h+='<h2>Rodadas</h2>';
+  rs.forEach(r=>{const d=g[r].filter(i=>S.matches[i].ga!=null).length;
+    h+=`<details ${r==first?'open':''}><summary>${S.mode=='liga'?'Rodada '+r:'Suíço, rodada '+r}<span>${d}/${g[r].length} jogados</span></summary>${g[r].map(mcard).join('')}</details>`});
+  return h;
+}
+function vTabela(){
+  const T=table();
+  return`<div class="tw"><table><tr><th>#</th><th>Jogador</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th><th>GP</th></tr>${T.map((x,k)=>`<tr class="${S.mode=='suico'&&k<S.koSize?'q':''}"><td>${k+1}</td><td>${esc(x.n)}<small>${esc(x.t)}</small></td><td class="pt">${x.P}</td><td>${x.J}</td><td>${x.V}</td><td>${x.E}</td><td>${x.D}</td><td>${x.SG>0?'+':''}${x.SG}</td><td>${x.GP}</td></tr>`).join('')}</table></div>
+  <p class="note">Desempate: pontos, saldo de gols, gols pró.${S.mode=='suico'?' A faixa amarela marca quem está na zona de classificação.':''}</p>`;
+}
+function vKo(){
+  const g={};S.matches.forEach((m,i)=>{if(m.s=='k')(g[m.r]=g[m.r]||[]).push(i)});
+  return Object.keys(g).map(Number).sort((a,b)=>a-b).map(r=>`<h2>${koName(g[r].length*2)}</h2>${g[r].map(mcard).join('')}`).join('');
+}
+function vCfg(){
+  let h='<h2>Compartilhar com os amigos</h2>';
+  if(FIREBASE_URL&&id)h+=`<p class="note">Envie este link. Os resultados aparecem para todos automaticamente (atualiza a cada 8 segundos).</p><button class="btn w" onclick="cp(location.href)">Copiar link do torneio</button>`;
+  else h+=`<p class="note">Sem sincronização online, o link abaixo é uma foto do torneio neste momento. Gere e envie de novo após cada rodada.</p><button class="btn w" onclick="cp(location.href.split('#')[0]+'#d='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(S))))))">Copiar link com o estado atual</button>`;
+  if(FIREBASE_URL&&id&&!admin)h+=`<h2>Sou o organizador</h2><div class="row"><input type="password" id="lp" placeholder="PIN"><button class="btn" onclick="lg()">Entrar</button></div>`;
+  if(admin)h+=`<h2>Zona de risco</h2><button class="btn g w" id="rsb" onclick="rs()">Apagar e criar novo torneio</button>`;
+  return h;
+}
+function cp(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Link copiado'),()=>prompt('Copie o link:',t))}
+function lg(){if(S.pin&&$('#lp').value.trim()===S.pin){admin=true;localStorage.setItem('pes_adm_'+id,'1');app()}else toast('PIN incorreto')}
+let rsArm=0;
+function rs(){
+  if(!rsArm){rsArm=1;$('#rsb').textContent='Tem certeza? Toque de novo para apagar';
+    setTimeout(()=>{rsArm=0;const x=$('#rsb');if(x)x.textContent='Apagar e criar novo torneio'},4000);return}
+  rsArm=0;
+  Object.keys(localStorage).filter(k=>k.startsWith('pes_')&&k!='pes_me').forEach(k=>localStorage.removeItem(k));
+  S=null;id=null;admin=false;tab='jogos';
+  history.replaceState(null,'',location.pathname+location.search);
+  setup();window.scrollTo(0,0)}
+init();
+</script>
+</body>
+</html>
